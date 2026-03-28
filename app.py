@@ -103,14 +103,15 @@ with gr.Blocks(title="TurboVeg → Darwin Core") as demo:
     with gr.Column(visible=False) as valid_controls:
         gr.Markdown("## Dodatkowe informacje")
         with gr.Group():
-            recorded_by_input = gr.Textbox(
-                label="Imię i nazwisko autora/autorki (do pól recordedBY i identifiedBy) *",
-                placeholder="Janina Kowalska",
-            )
-            orcid_input = gr.Textbox(
-                label="Numer ORCID (opcjonalnie)",
-                placeholder="0000-0001-2345-6789",
-            )
+            with gr.Row():
+                recorded_by_input = gr.Textbox(
+                    label="Imię i nazwisko autora/autorki (do pól recordedBY i identifiedBy) *",
+                    placeholder="Janina Kowalska",
+                )
+                orcid_input = gr.Textbox(
+                    label="Numer ORCID (opcjonalnie)",
+                    placeholder="0000-0001-2345-6789",
+                )
         with gr.Group():
             occurrence_checkbox = gr.Checkbox(
                 label="Uwzględnij nieobecności gatunków (rekordy z occurrenceStatus = absent)",
