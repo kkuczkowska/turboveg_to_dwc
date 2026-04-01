@@ -3,6 +3,7 @@ import pandas as pd
 import tempfile
 import os
 import time
+import zipfile
 
 from constants import REQUIRED_FIELDS
 from conversion import convert
@@ -16,8 +17,8 @@ REQUIRED_FIELDS_DF = pd.DataFrame(REQUIRED_FIELDS)
 
 def on_upload(file):
     hidden = gr.update(visible=False)
-    if file is None:
-        return hidden, gr.update(value=None), hidden, hidden, None
+    if not file:  # handles None and [] (Gradio 6.x returns [] on clear)
+        return hidden, gr.update(value=None), hidden, hidden, gr.update(visible=False, value=None), None
 
     try:
         releves, species_rows = parse_turboveg(file)
@@ -26,11 +27,12 @@ def on_upload(file):
         file_valid = all(len(e) == 0 for e in errors_per_releve)
 
         return (
-            gr.update(visible=True),              # section2
-            gr.update(value=preview),              # preview_table
-            gr.update(visible=file_valid),         # valid_controls
-            hidden,                                # section3 — reset on new upload
-            (releves, species_rows),               # parsed_state
+            gr.update(visible=True),               # section2
+            gr.update(value=preview),               # preview_table
+            gr.update(visible=file_valid),          # valid_controls
+            hidden,                                 # result_heading — reset on new upload
+            gr.update(visible=False, value=None),   # zip_out — reset on new upload
+            (releves, species_rows),                # parsed_state
         )
     except Exception as e:
         raise gr.Error(f"Błąd wczytywania pliku: {e}")
@@ -38,14 +40,20 @@ def on_upload(file):
 
 def on_convert(parsed, recorded_by, orcid, with_occurrence):
     print(f"[on_convert] parsed={'None' if parsed is None else 'OK'}, recorded_by={repr(recorded_by)}")
+
+    yield (
+        gr.update(value="Konwertowanie...", interactive=False),  # convert_btn
+        gr.update(visible=False),                                # result_heading
+        gr.update(visible=False),                                # zip_out
+    )
+
     time.sleep(1)
+
     if parsed is None:
         raise gr.Error("Najpierw wgraj poprawny plik XLSX.")
 
     if not validate_recorded_by(recorded_by):
-        raise gr.Error(
-            "Podaj imię i nazwisko"
-        )
+        raise gr.Error("Podaj imię i nazwisko.")
 
     if not validate_orcid(orcid):
         raise gr.Error(
@@ -57,23 +65,21 @@ def on_convert(parsed, recorded_by, orcid, with_occurrence):
     event_df, occurrence_df, releve_df = convert(releves, species_rows, recorded_by, with_occurrence, orcid)
 
     tmp = tempfile.mkdtemp()
-    event_path      = os.path.join(tmp, "event.csv")
-    occurrence_path = os.path.join(tmp, "occurrence.csv")
-    releve_path     = os.path.join(tmp, "releve.csv")
+    zip_path = os.path.join(tmp, "darwin_core.zip")
 
-    event_df.to_csv(event_path, index=False)
-    occurrence_df.to_csv(occurrence_path, index=False)
-    releve_df.to_csv(releve_path, index=False)
+    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("event.csv",      event_df.to_csv(index=False))
+        zf.writestr("occurrence.csv", occurrence_df.to_csv(index=False))
+        zf.writestr("releve.csv",     releve_df.to_csv(index=False))
 
-    return (
-        gr.update(visible=True),
-        gr.update(value=event_path),
-        gr.update(value=occurrence_path),
-        gr.update(value=releve_path),
+    yield (
+        gr.update(value="Konwertuj do Darwin Core", interactive=True),  # convert_btn
+        gr.update(visible=True),                                         # result_heading
+        gr.update(visible=True, value=zip_path),                         # zip_out
     )
 
 
-# ─�� UI ───���────────────────────────────────────────────────────────────────────
+# ── UI ────────────────────────────────────────────────────────────────────────
 
 with gr.Blocks(title="TurboVeg → Darwin Core") as demo:
     gr.Markdown("# Konwerter TurboVeg → Darwin Core")
@@ -100,51 +106,43 @@ with gr.Blocks(title="TurboVeg → Darwin Core") as demo:
         gr.Markdown("## Wczytane zdjęcia fitosocjologiczne – podsumowanie")
         preview_table = gr.DataFrame(label="")
 
+    # ── Section 2b: shown only when file is valid ──────────────────────────────
     with gr.Column(visible=False) as valid_controls:
         gr.Markdown("## Dodatkowe informacje")
         with gr.Group():
             with gr.Row():
                 recorded_by_input = gr.Textbox(
-                    label="Imię i nazwisko autora/autorki (do pól recordedBY i identifiedBy) *",
+                    label="Imię i nazwisko autora/autorki (do pól recordedBy i identifiedBy) *",
                     placeholder="Janina Kowalska",
                 )
                 orcid_input = gr.Textbox(
                     label="Numer ORCID (opcjonalnie)",
                     placeholder="0000-0001-2345-6789",
                 )
-        with gr.Group():
             occurrence_checkbox = gr.Checkbox(
                 label="Uwzględnij nieobecności gatunków (rekordy z occurrenceStatus = absent)",
                 value=True,
             )
         convert_btn = gr.Button("Konwertuj do Darwin Core", variant="primary")
 
-    # ── Section 3: shown after conversion ─────────────────────────────────────
-    with gr.Column(visible=False) as section3:
-        gr.Markdown("## Pobierz wyniki – są gotowe do publikacji przez IPT")
-        with gr.Row():
-            event_out      = gr.File(label="event.csv")
-            occurrence_out = gr.File(label="occurrence.csv")
-            releve_out     = gr.File(label="releve.csv")
+    # ── Section 3: individual components (not wrapped in gr.Column) ───────────
+    # gr.Column(visible=False) doesn't render children in the DOM on first load,
+    # causing updates on first click to silently fail.
+    result_heading = gr.Markdown(
+        "## Pobierz wyniki – są gotowe do publikacji przez IPT",
+        visible=False,
+    )
+    zip_out = gr.DownloadButton(label="Pobierz darwin_core.zip", visible=False)
 
     file_input.change(
         on_upload,
         inputs=[file_input],
-        outputs=[section2, preview_table, valid_controls, section3, parsed_state],
+        outputs=[section2, preview_table, valid_controls, result_heading, zip_out, parsed_state],
     )
     convert_btn.click(
-        fn=lambda: gr.update(value="Konwertowanie...", interactive=False),
-        inputs=None,
-        outputs=convert_btn,
-        queue=False,
-    ).then(
         fn=on_convert,
         inputs=[parsed_state, recorded_by_input, orcid_input, occurrence_checkbox],
-        outputs=[section3, event_out, occurrence_out, releve_out],
-    ).then(
-        fn=lambda: gr.update(value="Konwertuj do Darwin Core", interactive=True),
-        inputs=None,
-        outputs=convert_btn,
+        outputs=[convert_btn, result_heading, zip_out],
     )
 
 demo.launch()

@@ -82,6 +82,58 @@ def _build_occurrence_rows(releves, species_rows, recorded_by, orcid, with_occur
     return rows
 
 
+_COMPASS_POINTS = [
+    "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
+    "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
+]
+
+
+def _degrees_to_aspect(value):
+    """Convert a numeric bearing (0–360) to a 16-point compass code."""
+    try:
+        deg = float(value)
+    except (TypeError, ValueError):
+        return None
+    return _COMPASS_POINTS[round(deg / 22.5) % 16]
+
+
+def _yn_to_bool(value):
+    """Convert TurboVeg y/n field to True/False/None."""
+    if value is None:
+        return None
+    s = str(value).strip().lower()
+    if s == "y":
+        return True
+    if s == "n":
+        return False
+    return None
+
+
+def _build_releve_row(releve):
+    return {
+        "eventID":                    releve.get("Releve number"),
+        "project":                    releve.get("Project code"),
+        "syntaxonName":               releve.get("Syntaxon code"),
+        "aspect":                     _degrees_to_aspect(releve.get("Aspect (degrees)")),
+        "inclinationInDegrees":       releve.get("Slope (degrees)"),
+        "coverTotalInPercentage":     releve.get("Cover total (%)"),
+        "coverTreesInPercentage":     releve.get("Cover tree layer (%)"),
+        "coverShrubsInPercentage":    releve.get("Cover shrub layer (%)"),
+        "coverHerbsInPercentage":     releve.get("Cover herb layer (%)"),
+        "coverMossesInPercentage":    releve.get("Cover moss layer (%)"),
+        "coverLichensInPercentage":   releve.get("Cover lichen layer (%)"),
+        "coverAlgaeInPercentage":     releve.get("Cover algae layer (%)"),
+        "coverLitterInPercentage":    releve.get("Cover litter layer (%)"),
+        "coverWaterInPercentage":     releve.get("Cover open water (%)"),
+        "coverRockInPercentage":      releve.get("Cover bare rock (%)"),
+        "treeLayerHeightInMeters":    releve.get("Height (highest) trees (m)"),
+        "shrubLayerHeightInMeters":   releve.get("Height (highest) shrubs (m)"),
+        "herbLayerHeightInCentimeters": releve.get("Aver. height (high) herbs (cm)"),
+        "mossesIdentified":           _yn_to_bool(releve.get("Mosses identified (y/n)")),
+        "lichensIdentified":          _yn_to_bool(releve.get("Lichens identified (y/n)")),
+    }
+
+
 def convert(releves, species_rows, recorded_by, with_occurrence=True, orcid=None):
     """Convert parsed TurboVeg data to three DwC DataFrames."""
 
@@ -93,17 +145,6 @@ def convert(releves, species_rows, recorded_by, with_occurrence=True, orcid=None
     if orcid_uri is None:
         occurrence_df = occurrence_df.drop(columns=["recordedByID", "identifiedByID"])
 
-    releve_df = pd.DataFrame(columns=[
-        "eventID", "project", "syntaxonName",
-        "aspect", "inclinationInDegrees",
-        "coverTotalInPercentage", "coverTreesInPercentage",
-        "coverShrubsInPercentage", "coverHerbsInPercentage",
-        "coverMossesInPercentage", "coverLichensInPercentage",
-        "coverAlgaeInPercentage", "coverLitterInPercentage",
-        "coverWaterInPercentage", "coverRockInPercentage",
-        "treeLayerHeightInMeters", "shrubLayerHeightInMeters",
-        "herbLayerHeightInCentimeters",
-        "mossesIdentified", "lichensIdentified",
-    ])
+    releve_df = pd.DataFrame([_build_releve_row(r) for r in releves]).dropna(axis=1, how="all")
 
     return event_df, occurrence_df, releve_df
