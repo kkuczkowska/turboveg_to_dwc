@@ -4,6 +4,7 @@ from constants import REQUIRED_FIELD_NAMES, DATE_FIELDS_INDIVIDUAL, DATE_FIELD_C
 
 
 COORDINATE_FIELDS = {"Latitude", "Longitude"}
+NONZERO_FIELDS = {"Relevé area (m2)"}
 
 _ORCID_RE = re.compile(r'^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$')
 
@@ -16,12 +17,18 @@ def validate_orcid(orcid):
 
 
 def _is_missing(field, value):
-    """A value counts as missing if it is None, or if it's a coordinate equal to 0."""
+    """A value counts as missing if it is None, if it's a coordinate equal to 0,
+    or if it's a field that must be strictly positive (e.g. relevé area) and is <= 0."""
     if value is None:
         return True
     if field in COORDINATE_FIELDS:
         try:
             return float(value) == 0.0
+        except (TypeError, ValueError):
+            return True
+    if field in NONZERO_FIELDS:
+        try:
+            return float(value) <= 0.0
         except (TypeError, ValueError):
             return True
     return False

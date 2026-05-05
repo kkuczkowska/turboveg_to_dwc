@@ -13,7 +13,14 @@ def parse_turboveg(filepath):
     df = pd.read_excel(filepath, sheet_name=0, header=None)
 
     # Find the separator row (first fully-empty row)
-    sep_idx = df[df.isnull().all(axis=1)].index[0]
+    empty_rows = df[df.isnull().all(axis=1)].index
+    if len(empty_rows) == 0:
+        raise ValueError(
+            "Plik nie zawiera pustego wiersza oddzielającego metadane od listy gatunków. "
+            "W eksporcie z TurboVeg między blokiem pól metadanych a listą gatunków musi "
+            "znajdować się jeden pusty wiersz."
+        )
+    sep_idx = empty_rows[0]
 
     meta_block = df.iloc[:sep_idx]
     species_block = df.iloc[sep_idx + 1:]
