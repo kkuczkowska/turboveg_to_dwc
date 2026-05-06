@@ -1,5 +1,4 @@
 # Turboveg → Darwin Core
-
 A small web app that converts vegetation plot data exported from
 [Turboveg](https://www.synbiosys.alterra.nl/turboveg/) into Darwin
 Core archives ready for publication on GBIF.
