@@ -1,0 +1,34 @@
+name: Sync to Hugging Face Space
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Build HF-flavored README
+        run: |
+          cat .huggingface/header.md README.md > README.hf.md
+          mv README.hf.md README.md
+
+      - name: Commit transformed README
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "chore: build HF README" || echo "no changes"
+
+      - name: Push to Hugging Face
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          git push --force https://kkuczkowska:$HF_TOKEN@huggingface.co/spaces/kkuczkowska/turboveg_to_dwc HEAD:main

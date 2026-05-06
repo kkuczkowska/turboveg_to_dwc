@@ -1,14 +1,21 @@
----
-title: Turboveg To Dwc
-emoji: 😻
-colorFrom: indigo
-colorTo: yellow
-sdk: gradio
-sdk_version: 6.10.0
-app_file: app.py
-pinned: false
-license: cc-by-4.0
-short_description: App to transform TurboVeg exports to GBIF format
----
+# Turboveg → Darwin Core
 
-Check out the configuration reference at https://huggingface.co/docs/hub/spaces-config-reference
+A small web app that converts vegetation plot data exported from
+[Turboveg](https://www.synbiosys.alterra.nl/turboveg/) into Darwin
+Core archives ready for publication on GBIF.
+
+## What it does
+Takes an Excel export from Turboveg and produces a zip with three CSV files:
+- an Event core file
+- an Occurrence extension
+- a Releve extension
+
+## Live app
+Hosted on Hugging Face Spaces:
+https://huggingface.co/spaces/kkuczkowska/turboveg_to_dwc
+
+## Run locally
+... (fill in once you decide)
+
+## License
+CC-BY-4.0
